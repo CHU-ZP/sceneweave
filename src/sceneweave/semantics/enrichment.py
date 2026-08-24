@@ -1,34 +1,29 @@
-"""Multi-frame class aggregation and per-region semantic enrichment."""
+"""Multi-frame class aggregation and object semantics."""
 
 from __future__ import annotations
 
 import math
-import re
 from collections import defaultdict
 from typing import Any
 
 import numpy as np
 
+from ..pipeline.analysis import ObjectRegion, SceneAnalysis
 from ..pipeline.config import ScenePipelineConfig
-from ..pipeline.regions import Region, RegionAnalysis
 from .contracts import (
     IdentifiedClass,
     ObjectSemantics,
     SceneSemantics,
     SemanticProvider,
 )
-
-
-def _canonical_label(value: Any, fallback: str) -> str:
-    label = re.sub(r"[^a-z0-9]+", "_", str(value).strip().lower()).strip("_")
-    return label or fallback
+from .text import normalize_label
 
 
 def _unique_labels(values: list[str]) -> list[str]:
     result: list[str] = []
     seen: set[str] = set()
     for value in values:
-        label = _canonical_label(value, "")
+        label = normalize_label(value)
         if label and label not in seen:
             seen.add(label)
             result.append(label)
@@ -40,9 +35,9 @@ def _region_position(label: str) -> str:
     return "_".join(parts[1:-1]) if len(parts) > 2 else "unknown"
 
 
-def _crop_region(frame: np.ndarray, region: Region) -> np.ndarray:
-    if region.semantic_crop is not None:
-        return region.semantic_crop
+def _object_crop(frame: np.ndarray, region: ObjectRegion) -> np.ndarray:
+    if region.masked_crop is not None:
+        return region.masked_crop
     height, width = frame.shape[:2]
     x_min, y_min, x_max, y_max = region.metadata["bbox_xyxy"]
     padding = max(2, round(0.05 * max(x_max - x_min + 1, y_max - y_min + 1)))
@@ -54,12 +49,10 @@ def _crop_region(frame: np.ndarray, region: Region) -> np.ndarray:
 
 
 class SceneSemanticEnricher:
-    """Enrich appearance regions using all frames and a pluggable provider."""
-
     def enrich(
         self,
         frames: list[np.ndarray],
-        analysis: RegionAnalysis,
+        analysis: SceneAnalysis,
         keyframe_index: int,
         config: ScenePipelineConfig,
         provider: SemanticProvider,
@@ -72,7 +65,7 @@ class SceneSemanticEnricher:
         )
         alias_response = provider.canonicalize_classes(raw_classes)
         alias_map = {
-            label: _canonical_label(alias_response.get(label, label), label)
+            label: normalize_label(alias_response.get(label, label), label)
             for label in raw_classes
         }
         canonical_per_frame = [
@@ -89,25 +82,23 @@ class SceneSemanticEnricher:
             candidate_classes
             + [
                 str(region.metadata.get("label_hint", ""))
-                for region in analysis.regions
+                for region in analysis.objects
             ]
         )
 
         scene_response = provider.describe_scene(frames)
-        scene_label = _canonical_label(
-            scene_response.get("label"), "observed_visual_scene"
-        )
+        scene_label = normalize_label(scene_response.get("label"), "scene")
         scene_description = str(scene_response.get("description", "")).strip()
         if config.mode == "model" and (
             not str(scene_response.get("label", "")).strip() or not scene_description
         ):
             raise RuntimeError("VLM scene response is missing a label or description")
         if not scene_description:
-            scene_description = "A scene derived from the supplied visual observations."
+            scene_description = "Demo scene."
 
         objects = []
         evidence_by_class = {item.label: item.frame_indices for item in identified}
-        for region in analysis.regions:
+        for region in analysis.objects:
             position = _region_position(region.label)
             crop_frame_index = int(
                 region.metadata.get("crop_frame_index", keyframe_index)
@@ -115,7 +106,7 @@ class SceneSemanticEnricher:
             context = {
                 "region_id": region.id,
                 "track_id": region.metadata.get("track_id"),
-                "appearance_label": region.label,
+                "source_label": region.label,
                 "position": position,
                 "mean_rgb": region.metadata["mean_rgb"],
                 "bbox_xyxy": region.metadata["bbox_xyxy"],
@@ -125,7 +116,7 @@ class SceneSemanticEnricher:
                 ),
             }
             response = provider.describe_region(
-                _crop_region(frames[crop_frame_index], region),
+                _object_crop(frames[crop_frame_index], region),
                 candidate_classes,
                 context,
             )
@@ -136,10 +127,10 @@ class SceneSemanticEnricher:
                 raise RuntimeError(
                     f"VLM region response is incomplete for region {region.id}"
                 )
-            semantic_class = _canonical_label(
+            semantic_class = normalize_label(
                 response.get("semantic_class"), region.label
             )
-            function = _canonical_label(response.get("function"), "unspecified")
+            function = normalize_label(response.get("function"), "unspecified")
             description = str(response.get("description", "")).strip()
             if not description:
                 description = region.description
@@ -201,7 +192,9 @@ class SceneSemanticEnricher:
                 stats[label]["rank_sum"] += rank / denominator
                 stats[label]["frames"].append(frame_index)
 
-        minimum_count = min(config.min_class_frame_count, len(classes_per_frame))
+        minimum_count = min(
+            config.semantics.min_class_frame_count, len(classes_per_frame)
+        )
         candidates = []
         for label, values in stats.items():
             count = int(values["count"])
@@ -226,4 +219,4 @@ class SceneSemanticEnricher:
                 item.label,
             )
         )
-        return tuple(candidates[: config.max_classes])
+        return tuple(candidates[: config.semantics.max_classes])

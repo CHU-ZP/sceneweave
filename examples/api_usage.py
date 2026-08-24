@@ -1,4 +1,4 @@
-"""Explicit demo-mode API example; production loads configs/model.toml."""
+"""Demo-mode API example."""
 
 from pathlib import Path
 
@@ -10,11 +10,7 @@ input_path = create_demo_input(workspace.parent / "example_input")
 result = build_scene_hypergraph(
     input_path,
     workspace,
-    ScenePipelineConfig.demo(
-        segments=5,
-        max_classes=40,
-        min_class_frame_count=2,
-    ),
+    ScenePipelineConfig.demo(segments=5),
     overwrite=True,
 )
 print(result.graph.stats())

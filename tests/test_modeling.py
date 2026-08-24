@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from sceneweave import ExternalCommandConfig, ScenePipeline, ScenePipelineConfig
+from sceneweave import ModelCommand, ScenePipeline, ScenePipelineConfig, SemanticConfig
 
 
 class GroundedTwoObjectProvider:
@@ -159,7 +159,7 @@ else:
     )
 
 
-def test_external_model_commands_fuse_multiview_masks_and_run_full_pipeline(tmp_path):
+def test_external_models_fuse_multiview_masks_and_run_full_pipeline(tmp_path):
     input_dir = tmp_path / "images"
     input_dir.mkdir()
     for index in range(2):
@@ -169,7 +169,7 @@ def test_external_model_commands_fuse_multiview_masks_and_run_full_pipeline(tmp_
         Image.fromarray(image).save(input_dir / f"frame_{index}.png")
     adapter = tmp_path / "model_adapter.py"
     _write_adapter(adapter)
-    command = ExternalCommandConfig(
+    command = ModelCommand(
         command=(sys.executable, str(adapter), "{request}", "{output}"),
         timeout_seconds=30,
     )
@@ -179,8 +179,10 @@ def test_external_model_commands_fuse_multiview_masks_and_run_full_pipeline(tmp_
         min_object_points=8,
         reconstruction=command,
         segmentation=command,
-        vlm_base_url="http://unused.local/v1",
-        vlm_model="injected-test-model",
+        semantics=SemanticConfig(
+            base_url="http://unused.local/v1",
+            model="injected-test-model",
+        ),
     )
 
     result = ScenePipeline(semantic_provider=GroundedTwoObjectProvider()).run(
@@ -200,7 +202,7 @@ def test_external_model_commands_fuse_multiview_masks_and_run_full_pipeline(tmp_
     ]
     assert len(object_nodes) == 2
     assert all(
-        node.metadata["region_type"] == "model_instance_track" for node in object_nodes
+        node.metadata["region_type"] == "instance_track" for node in object_nodes
     )
     assert all(node.metadata["sampled_point_count"] == 96 for node in object_nodes)
     scene_node = next(

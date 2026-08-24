@@ -31,7 +31,7 @@ def test_end_to_end_pipeline_and_portable_artifacts(tmp_path):
 
     assert result.graph.to_dict() == restored.to_dict()
     assert summary["schema"] == "scene-hypergraph-run"
-    assert summary["schema_version"] == "1.2"
+    assert summary["schema_version"] == "1.3"
     assert summary["mode"] == "demo"
     assert summary["graph"] == restored.stats()
     assert summary["limitations"]
@@ -41,8 +41,8 @@ def test_end_to_end_pipeline_and_portable_artifacts(tmp_path):
     assert len(list((output / "assets" / "pointclouds").glob("*.ply"))) == (
         object_count + 1
     )
-    assert summary["semantics"]["provider"] == "heuristic"
-    assert summary["models"]["reconstruction"]["backend"] == "appearance-demo"
+    assert summary["semantics"]["provider"] == "demo"
+    assert summary["models"]["reconstruction"]["backend"] == "demo"
     assert summary["semantics"]["identified_classes"]
     assert summary["hyperedges"]["spatial_relations"] == object_count - 1
     assert summary["hyperedges"]["functional_relations"] == object_count - 1
@@ -115,8 +115,7 @@ model = "vision-model"
 
     assert main(["--check-config", "--config", str(config_path)]) == 0
     stdout = capsys.readouterr().out
-    assert "structurally ready" in stdout
-    assert "No model was loaded" in stdout
+    assert "configuration is ready" in stdout
 
 
 def test_cli_writes_config_template_without_overwriting(tmp_path):

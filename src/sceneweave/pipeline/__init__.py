@@ -1,20 +1,13 @@
 """Composable scene-hypergraph pipeline."""
 
-from .config import ExternalCommandConfig, ScenePipelineConfig
-from .model_backend import (
-    DemoSceneAnalyzer,
-    ExternalModelSceneAnalyzer,
-    SceneAnalysisResult,
-)
+from .config import ModelCommand, ScenePipelineConfig, SemanticConfig
 from .orchestrator import ScenePipeline, ScenePipelineResult, build_scene_hypergraph
 
 __all__ = [
-    "DemoSceneAnalyzer",
-    "ExternalCommandConfig",
-    "ExternalModelSceneAnalyzer",
-    "SceneAnalysisResult",
+    "ModelCommand",
     "ScenePipeline",
     "ScenePipelineConfig",
     "ScenePipelineResult",
+    "SemanticConfig",
     "build_scene_hypergraph",
 ]

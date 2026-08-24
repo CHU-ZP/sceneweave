@@ -1,4 +1,4 @@
-"""Command-line interface for strict model and explicit demo runs."""
+"""Command-line interface."""
 
 from __future__ import annotations
 
@@ -14,17 +14,14 @@ from .orchestrator import build_scene_hypergraph
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sceneweave",
-        description=(
-            "Build a model-grounded scene hypergraph. Production runs require a "
-            "TOML model configuration and never use heuristic fallback results."
-        ),
+        description="Build a scene hypergraph from images or video.",
     )
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--input", type=Path, help="Image, video, or image directory")
     source.add_argument(
         "--demo",
         action="store_true",
-        help="Run the explicitly non-model smoke-test backend",
+        help="Run the local demo backend",
     )
     source.add_argument(
         "--check-config",
@@ -35,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--write-config",
         type=Path,
         metavar="PATH",
-        help="Write a production model configuration template, then exit",
+        help="Write a model configuration template, then exit",
     )
     parser.add_argument(
         "--config",
@@ -61,7 +58,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             target = ScenePipelineConfig.write_template(args.write_config)
         except FileExistsError as exc:
             parser.error(str(exc))
-        print(f"Wrote SceneWeave model configuration template: {target}")
+        print(f"Wrote SceneWeave configuration: {target}")
         return 0
     if args.demo:
         if args.config:
@@ -76,11 +73,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error(str(exc))
 
     if args.check_config:
-        problems = config.readiness_problems()
-        if problems:
-            parser.error("; ".join(problems))
-        print("SceneWeave model configuration is structurally ready.")
-        print("No model was loaded and no endpoint request was sent.")
+        errors = config.readiness_errors()
+        if errors:
+            parser.error("; ".join(errors))
+        print("SceneWeave model configuration is ready.")
         return 0
 
     input_path = (
@@ -107,7 +103,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"points={result.summary['sampled_points']}"
     )
     print(
-        f"semantic_provider={result.summary['semantics']['provider']}, "
+        f"semantics={result.summary['semantics']['provider']}, "
         f"functional_relations="
         f"{result.summary['hyperedges']['functional_relations']}"
     )

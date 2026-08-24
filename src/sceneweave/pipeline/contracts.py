@@ -9,9 +9,9 @@ import numpy as np
 
 from ..core import SceneHypergraph
 from ..semantics import HyperedgePlan, SceneSemantics, SemanticProvider
+from .analysis import SceneAnalysis
 from .config import ScenePipelineConfig
-from .model_backend import SceneAnalysisResult
-from .regions import RegionAnalysis
+from .modeling.contracts import SceneAnalysisOutput
 
 
 class FrameSource(Protocol):
@@ -20,26 +20,20 @@ class FrameSource(Protocol):
     ) -> list[np.ndarray]: ...
 
 
-class RegionExtractor(Protocol):
-    def extract(
-        self, frame: np.ndarray, config: ScenePipelineConfig
-    ) -> RegionAnalysis: ...
-
-
 class SceneAnalysisStage(Protocol):
     def analyze(
         self,
         frames: list[np.ndarray],
         output_dir: Path,
         config: ScenePipelineConfig,
-    ) -> SceneAnalysisResult: ...
+    ) -> SceneAnalysisOutput: ...
 
 
 class SemanticEnrichmentStage(Protocol):
     def enrich(
         self,
         frames: list[np.ndarray],
-        analysis: RegionAnalysis,
+        analysis: SceneAnalysis,
         keyframe_index: int,
         config: ScenePipelineConfig,
         provider: SemanticProvider,
@@ -59,7 +53,7 @@ class HyperedgePlanningStage(Protocol):
 class GraphAssembler(Protocol):
     def build(
         self,
-        analysis: RegionAnalysis,
+        analysis: SceneAnalysis,
         semantics: SceneSemantics,
         hyperedge_plan: HyperedgePlan,
         output_dir: Path,

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from sceneweave.pipeline.config import ScenePipelineConfig
-from sceneweave.pipeline.regions import AppearanceRegionExtractor
+from sceneweave.pipeline.demo_analysis import DemoFrameAnalyzer
 
 
 def quadrant_image(size: int = 48) -> np.ndarray:
@@ -15,37 +15,37 @@ def quadrant_image(size: int = 48) -> np.ndarray:
     return image
 
 
-def test_region_extraction_is_deterministic_and_grounded():
-    extractor = AppearanceRegionExtractor()
+def test_demo_analysis_is_deterministic_and_grounded():
+    analyzer = DemoFrameAnalyzer()
     config = ScenePipelineConfig(segments=4, sample_stride=4, seed=3)
 
-    first = extractor.extract(quadrant_image(), config)
-    second = extractor.extract(quadrant_image(), config)
+    first = analyzer.analyze(quadrant_image(), config)
+    second = analyzer.analyze(quadrant_image(), config)
 
-    np.testing.assert_array_equal(first.labels, second.labels)
+    np.testing.assert_array_equal(first.keyframe_object_ids, second.keyframe_object_ids)
     np.testing.assert_allclose(first.points, second.points)
-    assert len(first.regions) == 4
-    assert first.points.shape == first.sampled_colors.shape
-    assert {region.label.split("_", 1)[0] for region in first.regions} == {
+    assert len(first.objects) == 4
+    assert first.points.shape == first.point_colors.shape
+    assert {region.label.split("_", 1)[0] for region in first.objects} == {
         "red",
         "green",
         "blue",
         "bright",
     }
-    assert sum(len(region.point_indices) for region in first.regions) == len(
+    assert sum(len(region.point_indices) for region in first.objects) == len(
         first.points
     )
-    assert all(region.metadata["bbox_xyxy"] for region in first.regions)
+    assert all(region.metadata["bbox_xyxy"] for region in first.objects)
 
 
 def test_small_regions_are_compacted():
     image = np.full((40, 40, 3), 100, dtype=np.uint8)
     image[0, 0] = (255, 0, 0)
-    analysis = AppearanceRegionExtractor().extract(
+    analysis = DemoFrameAnalyzer().analyze(
         image,
         ScenePipelineConfig(segments=6, sample_stride=2, min_region_fraction=0.3),
     )
-    assert 1 <= len(analysis.regions) <= 2
+    assert 1 <= len(analysis.objects) <= 2
 
 
 @pytest.mark.parametrize(
@@ -54,4 +54,4 @@ def test_small_regions_are_compacted():
 )
 def test_invalid_frames_are_rejected(frame):
     with pytest.raises(ValueError):
-        AppearanceRegionExtractor().extract(frame, ScenePipelineConfig())
+        DemoFrameAnalyzer().analyze(frame, ScenePipelineConfig())

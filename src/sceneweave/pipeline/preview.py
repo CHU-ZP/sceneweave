@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .regions import RegionAnalysis
+from .analysis import SceneAnalysis
 
 PALETTE = np.asarray(
     [
@@ -25,20 +25,22 @@ PALETTE = np.asarray(
 
 
 def save_previews(
-    analysis: RegionAnalysis, output_dir: Path, sample_stride: int
+    analysis: SceneAnalysis, output_dir: Path, sample_stride: int
 ) -> tuple[Path, Path]:
     keyframe_path = output_dir / "keyframe.png"
     segmentation_path = output_dir / "segmentation.png"
-    Image.fromarray(analysis.frame).save(keyframe_path)
+    Image.fromarray(analysis.keyframe).save(keyframe_path)
 
-    overlay = analysis.frame.copy()
-    height, width = analysis.frame.shape[:2]
-    for (x, y), label in zip(analysis.pixel_xy, analysis.labels, strict=True):
+    overlay = analysis.keyframe.copy()
+    height, width = analysis.keyframe.shape[:2]
+    for (x, y), label in zip(
+        analysis.keyframe_pixel_xy, analysis.keyframe_object_ids, strict=True
+    ):
         if label < 0:
             continue
         overlay[
             y : min(y + sample_stride, height), x : min(x + sample_stride, width)
         ] = PALETTE[label % len(PALETTE)]
-    blended = (0.52 * analysis.frame + 0.48 * overlay).astype(np.uint8)
+    blended = (0.52 * analysis.keyframe + 0.48 * overlay).astype(np.uint8)
     Image.fromarray(blended).save(segmentation_path)
     return keyframe_path, segmentation_path

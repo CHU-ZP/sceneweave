@@ -3,8 +3,8 @@ import json
 import numpy as np
 from PIL import Image
 
-from sceneweave import ScenePipeline, ScenePipelineConfig
-from sceneweave.pipeline.regions import AppearanceRegionExtractor
+from sceneweave import ScenePipeline, ScenePipelineConfig, SemanticConfig
+from sceneweave.pipeline.demo_analysis import DemoFrameAnalyzer
 from sceneweave.semantics import (
     ObjectSemantics,
     OpenAICompatibleSemanticProvider,
@@ -170,7 +170,7 @@ class FunctionalProvider:
                     "key": "workstation",
                     "label": "workstation",
                     "member_region_ids": [],
-                    "description": "A complete workstation.",
+                    "description": "A workstation.",
                     "roles": [],
                     "relation_keys": [],
                     "kit_keys": [],
@@ -227,9 +227,9 @@ def test_multiframe_class_aggregation_and_region_enrichment():
     config = ScenePipelineConfig.demo(
         segments=4,
         sample_stride=4,
-        min_class_frame_count=2,
+        semantics=SemanticConfig(provider="demo", min_class_frame_count=2),
     )
-    analysis = AppearanceRegionExtractor().extract(frames[0], config)
+    analysis = DemoFrameAnalyzer().analyze(frames[0], config)
     provider = AggregationProvider()
 
     result = SceneSemanticEnricher().enrich(frames, analysis, 0, config, provider)
@@ -269,7 +269,7 @@ def test_hyperedge_planner_filters_hallucinated_ids_and_keeps_hierarchy():
     assert any("invalid relation" in warning for warning in plan.warnings)
 
 
-def test_model_mode_does_not_add_a_structural_fallback_unit():
+def test_model_mode_keeps_an_empty_hyperedge_plan_empty():
     plan = SemanticHyperedgePlanner().plan(
         make_semantics(),
         [quadrant_image()],
@@ -279,7 +279,7 @@ def test_model_mode_does_not_add_a_structural_fallback_unit():
 
     assert plan.basic_units == ()
     assert plan.high_level_units == ()
-    assert not any("fallback" in warning for warning in plan.warnings)
+    assert plan.warnings == ()
 
 
 def test_pipeline_writes_scripted_semantics_and_nested_units(tmp_path):
@@ -360,7 +360,7 @@ def test_openai_compatible_provider_uses_structured_multimodal_requests(
         response = {"choices": [{"message": {"content": json.dumps(results[task])}}]}
         return FakeHTTPResponse(response)
 
-    monkeypatch.setattr("sceneweave.semantics.providers.urlopen", fake_urlopen)
+    monkeypatch.setattr("sceneweave.semantics.openai_client.urlopen", fake_urlopen)
     monkeypatch.setenv("TEST_SCENEWEAVE_KEY", "test-secret")
     provider = OpenAICompatibleSemanticProvider(
         base_url="http://localhost:1234/v1",

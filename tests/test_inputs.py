@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from sceneweave.pipeline.config import ExternalCommandConfig, ScenePipelineConfig
+from sceneweave.pipeline.config import ModelCommand, ScenePipelineConfig, SemanticConfig
 from sceneweave.pipeline.inputs import MediaFrameSource, select_keyframe
 
 
@@ -68,15 +68,6 @@ def test_keyframe_uses_highest_variance():
         {"spatial_weight": -1},
         {"min_region_fraction": -0.1},
         {"min_region_fraction": 1.0},
-        {"semantic_provider": "unknown"},
-        {"max_classes": 0},
-        {"min_class_frame_count": 0},
-        {"vlm_timeout_seconds": 0},
-        {"semantic_provider": "openai-compatible"},
-        {
-            "semantic_provider": "openai-compatible",
-            "vlm_base_url": "http://localhost/v1",
-        },
     ],
 )
 def test_config_validation(overrides):
@@ -88,21 +79,34 @@ def test_config_serializes():
     config = ScenePipelineConfig.demo(seed=42)
     config.validate()
     assert config.to_dict()["seed"] == 42
-    assert config.to_dict()["vlm_api_key_env"] == "SCENEWEAVE_VLM_API_KEY"
+    assert config.to_dict()["semantics"]["provider"] == "demo"
 
 
-def test_model_config_is_strict_and_never_accepts_heuristic_fallback():
+def test_model_config_requires_commands_and_model_semantics():
     with pytest.raises(ValueError, match="reconstruction.command"):
         ScenePipelineConfig().validate()
-    command = ExternalCommandConfig(
+    command = ModelCommand(
         command=(sys.executable, "adapter.py", "{request}", "{output}")
     )
     with pytest.raises(ValueError, match="openai-compatible"):
         ScenePipelineConfig(
             reconstruction=command,
             segmentation=command,
-            semantic_provider="heuristic",
+            semantics=SemanticConfig(provider="demo"),
         ).validate()
+
+
+@pytest.mark.parametrize(
+    "semantics",
+    [
+        SemanticConfig(provider="demo", max_classes=0),
+        SemanticConfig(provider="demo", min_class_frame_count=0),
+        SemanticConfig(provider="demo", timeout_seconds=0),
+    ],
+)
+def test_semantic_config_validation(semantics):
+    with pytest.raises(ValueError):
+        ScenePipelineConfig.demo(semantics=semantics).validate()
 
 
 def test_model_config_loads_from_toml_and_checks_executables(tmp_path):
@@ -133,5 +137,5 @@ model = "local-vision-model"
     assert config.mode == "model"
     assert config.min_object_points == 24
     assert config.reconstruction.timeout_seconds == 30
-    assert config.vlm_model == "local-vision-model"
-    assert config.readiness_problems() == ()
+    assert config.semantics.model == "local-vision-model"
+    assert config.readiness_errors() == ()

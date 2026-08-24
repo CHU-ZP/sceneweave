@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any, Literal
 
 import numpy as np
@@ -16,13 +15,9 @@ from .contracts import (
     SceneSemantics,
     SemanticProvider,
 )
+from .text import normalize_label
 
 RELATION_TYPES = {"co_functional_with", "enables", "acts_on"}
-
-
-def _slug(value: Any, fallback: str) -> str:
-    text = re.sub(r"[^a-z0-9]+", "_", str(value).strip().lower()).strip("_")
-    return text or fallback
 
 
 def _items(value: Any) -> list[Any]:
@@ -50,7 +45,7 @@ class SemanticHyperedgePlanner:
         self,
         semantics: SceneSemantics,
         frames: list[np.ndarray],
-        config: ScenePipelineConfig,
+        _config: ScenePipelineConfig,
         provider: SemanticProvider,
     ) -> HyperedgePlan:
         objects = [item.to_prompt_dict() for item in semantics.objects]
@@ -75,23 +70,6 @@ class SemanticHyperedgePlanner:
             provider=provider,
             warnings=warnings,
         )
-        if config.mode == "demo" and not basic_units and len(valid_ids) >= 2:
-            basic_units = (
-                FunctionalUnitProposal(
-                    key="observed_scene_unit",
-                    label="observed_scene_unit",
-                    member_region_ids=tuple(sorted(valid_ids)),
-                    description=(
-                        "Fallback composition added because the semantic provider "
-                        "returned no valid functional unit."
-                    ),
-                    roles={region_id: "scene_member" for region_id in valid_ids},
-                    level="basic",
-                    source="structural_fallback",
-                ),
-            )
-            warnings.append("No valid basic unit; added observed_scene_unit fallback")
-
         high_units = self._units(
             raw.get("high_level_units"),
             level="high",
@@ -140,7 +118,7 @@ class SemanticHyperedgePlanner:
             if signature in seen_relations:
                 warnings.append(f"Dropped duplicate relation at index {index}")
                 continue
-            key = _slug(raw.get("key"), f"relation_{index}")
+            key = normalize_label(raw.get("key"), f"relation_{index}")
             if key in seen_keys:
                 key = f"{key}_{index}"
             try:
@@ -183,7 +161,7 @@ class SemanticHyperedgePlanner:
             if len(members) < 2 or members in seen_members:
                 warnings.append(f"Dropped invalid or duplicate kit at index {index}")
                 continue
-            key = _slug(raw.get("key"), f"kit_{index}")
+            key = normalize_label(raw.get("key"), f"kit_{index}")
             if key in seen_keys:
                 key = f"{key}_{index}"
             seen_keys.add(key)
@@ -191,7 +169,7 @@ class SemanticHyperedgePlanner:
             proposals.append(
                 KitProposal(
                     key=key,
-                    label=_slug(raw.get("label"), key),
+                    label=normalize_label(raw.get("label"), key),
                     member_region_ids=members,
                     description=str(raw.get("description", "")).strip()
                     or "Semantic object kit",
@@ -225,7 +203,7 @@ class SemanticHyperedgePlanner:
             children = tuple(
                 key
                 for key in (
-                    _slug(item, "") for item in _items(raw.get("child_unit_keys"))
+                    normalize_label(item) for item in _items(raw.get("child_unit_keys"))
                 )
                 if key and key in child_keys
             )
@@ -240,14 +218,14 @@ class SemanticHyperedgePlanner:
                 )
                 continue
 
-            key = _slug(raw.get("key"), f"{level}_unit_{index}")
+            key = normalize_label(raw.get("key"), f"{level}_unit_{index}")
             if key in seen_keys or key in child_keys:
                 key = f"{key}_{index}"
             roles = self._roles(raw.get("roles"), set(members))
             relation_keys = tuple(
                 item
                 for item in (
-                    _slug(value, "") for value in _items(raw.get("relation_keys"))
+                    normalize_label(value) for value in _items(raw.get("relation_keys"))
                 )
                 if item in relation_by_key
                 and {
@@ -257,13 +235,15 @@ class SemanticHyperedgePlanner:
             )
             kit_keys = tuple(
                 item
-                for item in (_slug(value, "") for value in _items(raw.get("kit_keys")))
+                for item in (
+                    normalize_label(value) for value in _items(raw.get("kit_keys"))
+                )
                 if item in kit_by_key
                 and set(kit_by_key[item].member_region_ids).issubset(members)
             )
             candidate = {
                 "key": key,
-                "label": _slug(raw.get("label"), key),
+                "label": normalize_label(raw.get("label"), key),
                 "member_region_ids": list(members),
                 "description": str(raw.get("description", "")).strip(),
                 "roles": roles,
@@ -310,7 +290,7 @@ class SemanticHyperedgePlanner:
                 region_id = int(item.get("region_id"))
             except (TypeError, ValueError):
                 continue
-            role = _slug(item.get("role"), "member")
+            role = normalize_label(item.get("role"), "member")
             if region_id in members:
                 roles[region_id] = role
         return roles

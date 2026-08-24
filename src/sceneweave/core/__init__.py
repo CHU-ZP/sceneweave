@@ -1,6 +1,7 @@
 """Core scene-hypergraph types and point-cloud storage."""
 
-from .graph import Constituent, Edge, HyperEdge, Node, SceneHypergraph
+from .entities import Constituent, Edge, HyperEdge, Node
+from .graph import SceneHypergraph
 from .pointcloud import PointCloud, read_ply, write_ply
 
 __all__ = [

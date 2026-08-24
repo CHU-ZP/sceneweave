@@ -1,8 +1,7 @@
-"""Orchestration for the composable SceneWeave pipeline."""
+"""Pipeline orchestration."""
 
 from __future__ import annotations
 
-import json
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,7 +9,7 @@ from typing import Any
 
 from ..core import SceneHypergraph
 from ..semantics import (
-    HeuristicSemanticProvider,
+    DemoSemanticProvider,
     OpenAICompatibleSemanticProvider,
     SceneSemanticEnricher,
     SemanticHyperedgePlanner,
@@ -26,8 +25,9 @@ from .contracts import (
     SemanticEnrichmentStage,
 )
 from .inputs import MediaFrameSource
-from .model_backend import DemoSceneAnalyzer, ExternalModelSceneAnalyzer
+from .modeling import DemoSceneAnalyzer, ExternalModelSceneAnalyzer, SceneAnalysisOutput
 from .preview import save_previews
+from .reporting import write_run_summary
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,8 +56,6 @@ def _prepare_output(output_dir: str | Path, overwrite: bool) -> Path:
 
 @dataclass(slots=True)
 class ScenePipeline:
-    """Dependency-injected pipeline whose stages can be replaced independently."""
-
     frame_source: FrameSource = field(default_factory=MediaFrameSource)
     scene_analyzer: SceneAnalysisStage | None = None
     semantic_enricher: SemanticEnrichmentStage = field(
@@ -89,8 +87,8 @@ class ScenePipeline:
         if settings.mode == "model":
             _validate_model_analysis(analysis_result, settings)
         provider = self.semantic_provider or _build_semantic_provider(settings)
-        if settings.mode == "model" and provider.name == "heuristic":
-            raise RuntimeError("model mode refuses the heuristic semantic provider")
+        if settings.mode == "model" and provider.name == "demo":
+            raise RuntimeError("model mode cannot use the demo semantic provider")
         semantics = self.semantic_enricher.enrich(
             frames, analysis, keyframe_index, settings, provider
         )
@@ -112,72 +110,32 @@ class ScenePipeline:
         )
         graph_path = graph.save(output / "graph.json")
 
-        object_nodes = [node for node in graph.nodes.values() if node.kind == "object"]
-        summary: dict[str, Any] = {
-            "schema": "scene-hypergraph-run",
-            "schema_version": "1.2",
-            "mode": settings.mode,
-            "input": str(Path(input_path).expanduser().resolve()),
-            "frames_loaded": len(frames),
-            "keyframe_index": keyframe_index,
-            "sampled_points": int(len(analysis.points)),
-            "graph": graph.stats(),
-            "objects": [
-                {
-                    "node_id": node.id,
-                    "semantic_class": node.label,
-                    "function": node.metadata["function"],
-                    "description": node.description,
-                    "confidence": node.metadata["semantic_confidence"],
-                    "evidence_frame_indices": node.metadata["evidence_frame_indices"],
-                }
-                for node in object_nodes
-            ],
-            "semantics": {
-                "provider": semantics.provider,
-                "scene_label": semantics.label,
-                "scene_description": semantics.description,
-                "identified_classes": [
-                    item.to_dict() for item in semantics.identified_classes
-                ],
-            },
-            "models": analysis_result.provenance,
-            "hyperedges": hyperedge_counts,
-            "semantic_warnings": list(hyperedge_plan.warnings),
-            "config": settings.to_dict(),
-            "limitations": [
-                *analysis_result.limitations,
-                (
-                    "Demo semantics are low-confidence structural proxies."
-                    if settings.mode == "demo"
-                    else "VLM semantics are structurally validated model inferences, "
-                    "not ground-truth annotations."
-                ),
-            ],
-            "artifacts": {
-                "graph": graph_path.relative_to(output).as_posix(),
-                "keyframe": keyframe_path.relative_to(output).as_posix(),
-                "segmentation": segmentation_path.relative_to(output).as_posix(),
-                "pointclouds": "assets/pointclouds",
-                **analysis_result.artifacts,
-            },
-        }
-        (output / "summary.json").write_text(
-            json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
+        summary = write_run_summary(
+            output,
+            input_path=input_path,
+            config=settings,
+            graph=graph,
+            analysis_result=analysis_result,
+            semantics=semantics,
+            hyperedge_plan=hyperedge_plan,
+            hyperedge_counts=hyperedge_counts,
+            frames_loaded=len(frames),
+            graph_path=graph_path,
+            keyframe_path=keyframe_path,
+            segmentation_path=segmentation_path,
         )
         return ScenePipelineResult(graph=graph, output_dir=output, summary=summary)
 
 
 def _build_semantic_provider(config: ScenePipelineConfig) -> SemanticProvider:
-    if config.semantic_provider == "heuristic":
-        return HeuristicSemanticProvider()
+    if config.semantics.provider == "demo":
+        return DemoSemanticProvider()
     return OpenAICompatibleSemanticProvider(
-        base_url=config.vlm_base_url,
-        model=config.vlm_model,
-        api_key_env=config.vlm_api_key_env,
-        timeout_seconds=config.vlm_timeout_seconds,
-        strict_schema=config.vlm_strict_schema,
+        base_url=config.semantics.base_url,
+        model=config.semantics.model,
+        api_key_env=config.semantics.api_key_env,
+        timeout_seconds=config.semantics.timeout_seconds,
+        strict_schema=config.semantics.strict_schema,
     )
 
 
@@ -187,17 +145,19 @@ def _build_scene_analyzer(config: ScenePipelineConfig) -> SceneAnalysisStage:
     return ExternalModelSceneAnalyzer()
 
 
-def _validate_model_analysis(result: Any, config: ScenePipelineConfig) -> None:
+def _validate_model_analysis(
+    result: SceneAnalysisOutput, config: ScenePipelineConfig
+) -> None:
     analysis = result.analysis
-    if analysis.metadata.get("analysis_backend") == "appearance-demo":
-        raise RuntimeError("model mode refuses the appearance demo analyzer")
+    if analysis.metadata.get("analysis_backend") == "demo":
+        raise RuntimeError("model mode cannot use the demo analyzer")
     if config.require_metric_geometry and not analysis.metadata.get(
         "metric_geometry", False
     ):
         raise RuntimeError("model analysis did not provide required metric geometry")
-    if not analysis.regions:
+    if not analysis.objects:
         raise RuntimeError("model analysis produced no grounded object instances")
-    if any(region.semantic_crop is None for region in analysis.regions):
+    if any(obj.masked_crop is None for obj in analysis.objects):
         raise RuntimeError("model instances must include segmentation-masked crops")
 
 

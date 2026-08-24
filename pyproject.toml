@@ -1,6 +1,6 @@
 [project]
 name = "sceneweave"
-version = "0.3.0"
+version = "0.4.0"
 description = "Geometry-grounded scene hypergraphs from images and video."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -38,6 +38,9 @@ sceneweave = "sceneweave.pipeline.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["sceneweave*"]
+
+[tool.setuptools.package-data]
+"sceneweave.resources" = ["*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

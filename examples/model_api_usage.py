@@ -1,4 +1,4 @@
-"""Production API entry point after model adapters have been configured."""
+"""Model-mode API example."""
 
 from sceneweave import ScenePipelineConfig, build_scene_hypergraph
 

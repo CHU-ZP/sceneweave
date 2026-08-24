@@ -10,13 +10,14 @@ from .contracts import (
     SceneSemantics,
     SemanticProvider,
 )
+from .demo_provider import DemoSemanticProvider
 from .enrichment import SceneSemanticEnricher
-from .providers import HeuristicSemanticProvider, OpenAICompatibleSemanticProvider
+from .openai_provider import OpenAICompatibleSemanticProvider
 from .reasoning import SemanticHyperedgePlanner
 
 __all__ = [
+    "DemoSemanticProvider",
     "FunctionalUnitProposal",
-    "HeuristicSemanticProvider",
     "HyperedgePlan",
     "IdentifiedClass",
     "KitProposal",
