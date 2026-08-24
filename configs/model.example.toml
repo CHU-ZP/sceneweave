@@ -1,0 +1,35 @@
+# Copy this file to configs/model.toml and replace every /ABSOLUTE/PATH value.
+# Commands are argument arrays: SceneWeave never invokes a shell.
+
+[pipeline]
+mode = "model"
+max_frames = 32
+max_image_size = 1280
+min_object_points = 64
+require_metric_geometry = true
+
+[reconstruction]
+command = [
+  "uv", "run", "--project", "/ABSOLUTE/PATH/TO/RECONSTRUCTION_ENV",
+  "python", "/ABSOLUTE/PATH/TO/reconstruction_adapter.py",
+  "--request", "{request}", "--output", "{output}",
+]
+timeout_seconds = 7200
+
+[segmentation]
+command = [
+  "uv", "run", "--project", "/ABSOLUTE/PATH/TO/SEGMENTATION_ENV",
+  "python", "/ABSOLUTE/PATH/TO/segmentation_adapter.py",
+  "--request", "{request}", "--output", "{output}",
+]
+timeout_seconds = 3600
+
+[semantics]
+provider = "openai-compatible"
+base_url = "http://127.0.0.1:8000/v1"
+model = "your-local-or-remote-vision-model"
+api_key_env = "SCENEWEAVE_VLM_API_KEY"
+timeout_seconds = 180
+strict_schema = true
+max_classes = 40
+min_class_frame_count = 2

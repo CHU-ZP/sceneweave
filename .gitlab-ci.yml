@@ -1,0 +1,36 @@
+stages:
+  - quality
+  - test
+  - build
+
+default:
+  image: ghcr.io/astral-sh/uv:python3.11-bookworm-slim
+  cache:
+    key: uv-cache
+    paths:
+      - .uv-cache/
+  before_script:
+    - uv sync --frozen --extra dev --extra video
+
+variables:
+  UV_CACHE_DIR: .uv-cache
+
+quality:
+  stage: quality
+  script:
+    - uv run ruff check .
+    - uv run ruff format --check .
+    - uv run deptry .
+
+test:
+  stage: test
+  script:
+    - uv run pytest --cov=sceneweave --cov-report=term-missing
+
+build:
+  stage: build
+  script:
+    - uv build
+  artifacts:
+    paths:
+      - dist/
