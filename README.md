@@ -1,6 +1,6 @@
 # SceneWeave
 
-## 安装
+## Installation
 
 ```bash
 uv venv --python 3.11
@@ -8,36 +8,36 @@ source .venv/bin/activate
 uv sync --extra video
 ```
 
-## 配置模型
+## Model configuration
 
-生成配置文件：
+Generate a configuration file:
 
 ```bash
 uv run sceneweave --write-config configs/model.toml
 ```
 
-编辑 `configs/model.toml`，填写：
+Edit `configs/model.toml` and set:
 
-- 3D 重建模型命令；
-- 实例分割与跟踪模型命令；
-- VLM 地址和模型名称。
+- the 3D reconstruction command;
+- the instance segmentation and tracking command;
+- the VLM endpoint and model name.
 
-模型适配器的输入输出格式见
-[`docs/model_contract.md`](docs/model_contract.md)。
+See [`docs/model_contract.md`](docs/model_contract.md) for the model adapter
+interface.
 
-如果 VLM 需要 API Key：
+If the VLM endpoint requires an API key:
 
 ```bash
 export SCENEWEAVE_VLM_API_KEY="..."
 ```
 
-检查配置：
+Validate the configuration:
 
 ```bash
 uv run sceneweave --check-config --config configs/model.toml
 ```
 
-## 运行
+## Run
 
 ```bash
 uv run sceneweave \
@@ -46,7 +46,7 @@ uv run sceneweave \
   --output runs/my_scene
 ```
 
-覆盖已有输出：
+Replace an existing output directory:
 
 ```bash
 uv run sceneweave \
@@ -58,7 +58,7 @@ uv run sceneweave \
 
 ## Demo
 
-Demo 不需要模型：
+The demo does not require model adapters or a VLM endpoint:
 
 ```bash
 uv run sceneweave --demo --output runs/demo
