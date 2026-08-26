@@ -1,5 +1,12 @@
 # SceneWeave
 
+## Example
+
+| Input video | SceneWeave output |
+|:---:|:---:|
+| [![Art room input](asset/art_room_preview.jpg)](asset/art_room.mp4) | [![SceneWeave output](asset/example_output_preview.jpg)](asset/example_output.mp4) |
+| [Watch input](asset/art_room.mp4) | [Watch output](asset/example_output.mp4) |
+
 ## Installation
 
 ```bash
